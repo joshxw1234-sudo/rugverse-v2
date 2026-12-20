@@ -3,283 +3,448 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>九日 Rugverse V2</title>
+<title>模擬交易</title>
 <style>
-  * { box-sizing: border-box; }
+  :root {
+    --bg:#0b0d10;
+    --card:#14181f;
+    --line:#232936;
+    --green:#16c784;
+    --red:#ea3943;
+    --text:#e8edf5;
+    --muted:#8b95a7;
+  }
+  * { box-sizing:border-box; }
   body {
-    margin: 0;
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #0b0e14;
-    color: #e8edf5;
-    padding: 16px;
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;
   }
-  .top {
-    text-align: center;
-    font-size: 22px;
-    font-weight: 800;
-    margin-bottom: 12px;
-    letter-spacing: 2px;
-  }
+  .app { max-width:720px; margin:0 auto; padding:12px; padding-bottom:80px; }
   .card {
-    background: #141925;
-    border: 1px solid #232a3a;
-    border-radius: 14px;
-    padding: 16px;
-    margin: 12px auto;
-    max-width: 720px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:14px;
+    margin:10px 0;
   }
-  input, select {
-    width: 100%;
-    padding: 10px;
-    margin: 6px 0;
-    border-radius: 8px;
-    border: 1px solid #2a3346;
-    background: #0f1420;
-    color: #fff;
-  }
+  .row { display:flex; align-items:center; }
+  .between { justify-content:space-between; }
+  .muted { color:var(--muted); font-size:13px; }
+  h2,h3 { margin:6px 0; }
   button {
-    padding: 10px 14px;
-    border: none;
-    border-radius: 8px;
-    background: #2f7df6;
-    color: white;
-    font-weight: 700;
-    margin: 4px;
-    cursor: pointer;
+    border:0;
+    border-radius:10px;
+    padding:10px 14px;
+    font-weight:700;
+    cursor:pointer;
+    color:#fff;
   }
-  button.secondary { background: #394150; }
-  button.danger { background: #d64545; }
-  button.good { background: #1f9d57; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .muted { color: #9aa7bd; font-size: 13px; }
-  .coin, .pos {
-    border-bottom: 1px solid #232a3a;
-    padding: 10px 0;
+  .buy { background:var(--green); }
+  .sell { background:var(--red); }
+  .ghost { background:#222a36; }
+  input {
+    width:100%;
+    background:#0f1319;
+    border:1px solid var(--line);
+    border-radius:10px;
+    color:var(--text);
+    padding:10px;
+    margin:6px 0;
   }
-  .msg { margin-top: 8px; font-size: 14px; }
-  .long { color: #36d399; }
-  .short { color: #f87171; }
-  .hidden { display: none; }
+  canvas { width:100%; height:280px; display:block; }
+  .coin {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:10px 0;
+    border-bottom:1px solid var(--line);
+  }
+  .coin:last-child { border-bottom:0; }
+  .bottom-bar {
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    background:rgba(11,13,16,.96);
+    border-top:1px solid var(--line);
+    padding:10px 12px;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    justify-content:space-between;
+    z-index:20;
+  }
+  .bottom-bar button { flex:1; }
+  .nav {
+    position:fixed;
+    bottom:64px;
+    left:0;
+    right:0;
+    display:flex;
+    background:var(--card);
+    border-top:1px solid var(--line);
+    z-index:20;
+  }
+  .nav div {
+    flex:1;
+    text-align:center;
+    padding:8px;
+    font-size:12px;
+    color:var(--muted);
+    cursor:pointer;
+  }
+  .grid2 {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+  }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
+<div class="app">
 
-<div class="top">九日</div>
-
-<div id="loginCard" class="card">
-  <h3>登入 / 註冊</h3>
-  <input id="username" placeholder="帳號" autocomplete="username" />
-  <input id="password" type="password" placeholder="密碼" autocomplete="current-password" />
-  <div class="row">
-    <button onclick="login()">登入</button>
-    <button class="secondary" onclick="register()">註冊</button>
+  <div id="authPage" class="card" style="max-width:480px;margin:60px auto;">
+    <h2>九日加密貨幣世界</h2>
+    <p class="muted">純虛擬模擬，不能充值、提現或兌換真實貨幣。</p>
+    <input id="authUser" placeholder="帳號" />
+    <input id="authPass" type="password" placeholder="密碼" />
+    <div class="row between">
+      <button class="buy" onclick="login()">登入</button>
+      <button class="ghost" onclick="register()">註冊</button>
+    </div>
   </div>
-  <div id="loginMsg" class="msg muted"></div>
+
+  <div id="marketPage" class="hidden">
+    <div class="card">
+      <div class="row between">
+        <h3>市場</h3>
+        <button class="ghost" onclick="showCreate()">建立幣</button>
+      </div>
+      <div id="coinList"></div>
+    </div>
+  </div>
+
+  <div id="createPage" class="hidden">
+    <div class="card">
+      <h3>建立幣</h3>
+      <input id="cName" placeholder="幣名" />
+      <input id="cSymbol" placeholder="代號，例如 ABC" />
+      <input id="cPrice" type="number" placeholder="初始價格" />
+      <input id="cSupply" type="number" placeholder="供應量" />
+      <div class="row between">
+        <button class="buy" onclick="createCoin()">建立</button>
+        <button class="ghost" onclick="showMarket()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="detailPage" class="hidden">
+    <button class="ghost" onclick="showMarket()">返回市場</button>
+
+    <div class="card">
+      <h2 id="dName"></h2>
+      <div class="muted" id="dSymbol"></div>
+      <canvas id="chart"></canvas>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div>
+          <div class="muted">目前價格</div>
+          <div id="dPrice"></div>
+        </div>
+        <div>
+          <div class="muted">階段</div>
+          <div id="dPhase"></div>
+        </div>
+        <div>
+          <div class="muted">市值</div>
+          <div id="dMarketCap"></div>
+        </div>
+        <div>
+          <div class="muted">24 小時成交量</div>
+          <div id="dVolume"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>即時成交</h3>
+      <div id="tradeList"></div>
+    </div>
+  </div>
+
+  <div id="portfolioPage" class="hidden">
+    <div class="card">
+      <h3>資產組合</h3>
+      <div>現金：<b id="cash"></b></div>
+      <div id="posList"></div>
+    </div>
+  </div>
+
 </div>
 
-<div id="appCard" class="card hidden">
-  <div class="row">
-    <div>
-      <strong id="meName"></strong>
-      <span id="meAdmin" class="muted"></span>
-    </div>
-    <div style="margin-left:auto">
-      餘額：<strong id="balance"></strong> USDT
-    </div>
-    <button class="secondary" onclick="logout()">登出</button>
-  </div>
+<div class="nav">
+  <div onclick="showMarket()">市場</div>
+  <div onclick="showPortfolio()">資產</div>
+</div>
 
-  <div class="card" style="margin-top:12px">
-    <h3>建立幣（管理員）</h3>
-    <div class="row">
-      <input id="cName" placeholder="幣名" style="max-width:160px" />
-      <input id="cSymbol" placeholder="代號" style="max-width:120px" />
-      <input id="cPrice" type="number" placeholder="初始價" style="max-width:140px" />
-      <button onclick="createCoin()">建立</button>
-    </div>
+<div class="bottom-bar" id="bottomBar" style="display:none">
+  <div>
+    <div id="bottomPrice"></div>
+    <div class="muted" id="bottomSymbol"></div>
   </div>
-
-  <div class="card">
-    <h3>市場</h3>
-    <button class="secondary" onclick="loadCoins()">重新整理</button>
-    <div id="coinList"></div>
-  </div>
-
-  <div class="card">
-    <h3>多空槓桿</h3>
-    <div class="row">
-      <input id="pCoin" placeholder="coin id" style="max-width:220px" />
-      <input id="pAmount" type="number" placeholder="數量" style="max-width:140px" />
-      <input id="pLev" type="number" placeholder="槓桿 1-100" value="10" style="max-width:140px" />
-      <select id="pSide" style="max-width:120px">
-        <option value="long">做多</option>
-        <option value="short">做空</option>
-      </select>
-      <button class="good" onclick="openPos()">開倉</button>
-    </div>
-    <button class="secondary" onclick="loadPositions()">載入倉位</button>
-    <div id="posList"></div>
-  </div>
-
-  <div class="card">
-    <h3>老虎機</h3>
-    <div class="row">
-      <input id="bet" type="number" value="100" style="max-width:160px" />
-      <button onclick="slot()">拉</button>
-    </div>
-    <div id="slotMsg" class="msg"></div>
-  </div>
-
-  <div id="appMsg" class="msg"></div>
+  <button class="sell" onclick="trade('sell')">賣出</button>
+  <button class="buy" onclick="trade('buy')">買入</button>
 </div>
 
 <script>
-let me = null;
+  let currentCoin = null;
+  let me = null;
+  let chartTimer = null;
 
-async function api(path, body) {
-  const opt = {
-    method: body ? "POST" : "GET",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin"
-  };
-  if (body) opt.body = JSON.stringify(body);
-  const r = await fetch(path, opt);
-  const data = await r.json();
-  return data;
-}
-
-function showMsg(id, text, ok) {
-  const el = document.getElementById(id);
-  el.textContent = text || "";
-  el.style.color = ok === false ? "#f87171" : "#36d399";
-}
-
-async function login() {
-  const username = document.getElementById("username").value;
-  const password = document.getElementById("password").value;
-  const d = await api("/api/login", { username, password });
-  if (!d.ok) return showMsg("loginMsg", d.error, false);
-  me = d.user;
-  enterApp();
-}
-
-async function register() {
-  const username = document.getElementById("username").value;
-  const password = document.getElementById("password").value;
-  const d = await api("/api/register", { username, password });
-  if (!d.ok) return showMsg("loginMsg", d.error, false);
-  me = d.user;
-  enterApp();
-}
-
-async function logout() {
-  await api("/api/logout", {});
-  me = null;
-  document.getElementById("appCard").classList.add("hidden");
-  document.getElementById("loginCard").classList.remove("hidden");
-}
-
-function enterApp() {
-  document.getElementById("loginCard").classList.add("hidden");
-  document.getElementById("appCard").classList.remove("hidden");
-  document.getElementById("meName").textContent = me.username;
-  document.getElementById("meAdmin").textContent = me.isAdmin ? "（管理員）" : "";
-  document.getElementById("balance").textContent = Number(me.balance).toLocaleString();
-  loadCoins();
-  loadPositions();
-}
-
-async function refreshMe() {
-  const d = await api("/api/me");
-  if (d.ok) {
-    me = d.user;
-    document.getElementById("balance").textContent = Number(me.balance).toLocaleString();
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...opts
+    });
+    return res.json();
   }
-}
 
-async function createCoin() {
-  const name = document.getElementById("cName").value;
-  const symbol = document.getElementById("cSymbol").value;
-  const price = Number(document.getElementById("cPrice").value);
-  const d = await api("/api/coin/create", { name, symbol, price });
-  showMsg("appMsg", d.ok ? "建立成功" : d.error, d.ok);
-  if (d.ok) loadCoins();
-}
-
-async function loadCoins() {
-  const d = await api("/api/coins");
-  if (!d.ok) return;
-  const box = document.getElementById("coinList");
-  box.innerHTML = "";
-  for (const c of d.coins) {
-    const div = document.createElement("div");
-    div.className = "coin";
-    div.innerHTML = `<strong>${c.symbol}</strong> ${c.name} — $${c.price}
-      <div class="muted">id: ${c.id}</div>`;
-    box.appendChild(div);
+  function fmt(n, dec = 4) {
+    return Number(n).toLocaleString("zh-TW", { maximumFractionDigits: dec });
   }
-}
 
-async function openPos() {
-  const coinId = document.getElementById("pCoin").value.trim();
-  const amount = Number(document.getElementById("pAmount").value);
-  const leverage = Number(document.getElementById("pLev").value);
-  const side = document.getElementById("pSide").value;
-  const d = await api("/api/leverage/open", { coinId, amount, leverage, side });
-  showMsg("appMsg", d.ok ? "開倉成功" : d.error, d.ok);
-  if (d.ok) {
-    await refreshMe();
-    loadPositions();
+  function fmtPrice(n) {
+    if (n >= 1000) return fmt(n, 2);
+    if (n >= 1) return fmt(n, 4);
+    return fmt(n, 6);
   }
-}
 
-async function loadPositions() {
-  const d = await api("/api/positions");
-  if (!d.ok) return;
-  const box = document.getElementById("posList");
-  box.innerHTML = "";
-  for (const p of d.positions) {
-    const div = document.createElement("div");
-    div.className = "pos";
-    const cls = p.side === "long" ? "long" : "short";
-    div.innerHTML = `
-      <div class="${cls}">${p.side.toUpperCase()} ${p.amount} @ ${p.entryPrice}，${p.leverage}x</div>
-      <div class="muted">現價 ${p.currentPrice}｜PNL ${Number(p.pnl).toFixed(2)}｜權益 ${Number(p.equity).toFixed(2)}</div>
-      <button class="danger" onclick="closePos('${p.id}')">平倉</button>
-    `;
-    box.appendChild(div);
+  async function login() {
+    const r = await api("/api/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: document.getElementById("authUser").value,
+        password: document.getElementById("authPass").value
+      })
+    });
+    if (!r.ok) return alert(r.error);
+    me = r.user;
+    showMarket();
   }
-}
 
-async function closePos(id) {
-  const d = await api("/api/leverage/close", { positionId: id });
-  showMsg("appMsg", d.ok
-    ? (d.liquidated ? "已爆倉" : `平倉，取回 ${d.returned}`)
-    : d.error, d.ok);
-  await refreshMe();
-  loadPositions();
-}
-
-async function slot() {
-  const bet = Number(document.getElementById("bet").value);
-  const d = await api("/api/slot", { bet });
-  if (!d.ok) {
-    document.getElementById("slotMsg").textContent = d.error;
-    return;
+  async function register() {
+    const r = await api("/api/register", {
+      method: "POST",
+      body: JSON.stringify({
+        username: document.getElementById("authUser").value,
+        password: document.getElementById("authPass").value
+      })
+    });
+    if (!r.ok) return alert(r.error);
+    me = r.user;
+    showMarket();
   }
-  document.getElementById("slotMsg").textContent =
-    d.win ? `中！${d.multiplier} 倍，賠 ${d.payout}` : "沒中";
-  await refreshMe();
-}
 
-(async function init() {
-  const d = await api("/api/me");
-  if (d.ok) {
-    me = d.user;
-    enterApp();
+  function showPage(id) {
+    ["authPage","marketPage","createPage","detailPage","portfolioPage"]
+      .forEach(x => document.getElementById(x).classList.add("hidden"));
+    document.getElementById(id).classList.remove("hidden");
   }
-})();
+
+  function showMarket() {
+    showPage("marketPage");
+    document.getElementById("bottomBar").style.display = "none";
+    clearInterval(chartTimer);
+    loadCoins();
+  }
+
+  function showCreate() {
+    showPage("createPage");
+  }
+
+  function showPortfolio() {
+    showPage("portfolioPage");
+    document.getElementById("bottomBar").style.display = "none";
+    clearInterval(chartTimer);
+    loadPortfolio();
+  }
+
+  function phaseText(c) {
+    if (c.mode !== "core") return "一般幣";
+    if (c.phase === "pump") return "狂拉中";
+    if (c.phase === "dump") return "暴跌";
+    if (c.phase === "sideways") return "橫盤";
+    return "一般";
+  }
+
+  async function loadCoins() {
+    const r = await api("/api/coins");
+    if (!r.ok) return;
+
+    document.getElementById("coinList").innerHTML = r.coins.map(c => `
+      <div class="coin" onclick="openCoin('${c.id}')">
+        <div>
+          <b>${c.name}</b>
+          <div class="muted">${c.symbol} · ${phaseText(c)}</div>
+        </div>
+        <div style="text-align:right">
+          <div>$${fmtPrice(c.price)}</div>
+          <div class="muted">市值 $${fmt(c.marketCap)}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  async function openCoin(id) {
+    const r = await api(`/api/coins/${id}`);
+    if (!r.ok) return;
+
+    currentCoin = r.coin;
+    showPage("detailPage");
+    document.getElementById("bottomBar").style.display = "flex";
+
+    document.getElementById("dName").textContent = currentCoin.name;
+    document.getElementById("dSymbol").textContent = currentCoin.symbol;
+    document.getElementById("dPrice").textContent = "$" + fmtPrice(currentCoin.price);
+    document.getElementById("bottomPrice").textContent = "$" + fmtPrice(currentCoin.price);
+    document.getElementById("bottomSymbol").textContent = currentCoin.symbol;
+    document.getElementById("dMarketCap").textContent = "$" + fmt(currentCoin.marketCap);
+    document.getElementById("dVolume").textContent = "$" + fmt(currentCoin.volume24h);
+    document.getElementById("dPhase").textContent = phaseText(currentCoin);
+
+    drawChart(r.klines);
+    loadTrades(id);
+
+    clearInterval(chartTimer);
+    chartTimer = setInterval(async () => {
+      const fresh = await api(`/api/coins/${currentCoin.id}`);
+      if (!fresh.ok) return;
+
+      currentCoin = fresh.coin;
+      document.getElementById("dPrice").textContent = "$" + fmtPrice(currentCoin.price);
+      document.getElementById("bottomPrice").textContent = "$" + fmtPrice(currentCoin.price);
+      document.getElementById("dMarketCap").textContent = "$" + fmt(currentCoin.marketCap);
+      document.getElementById("dVolume").textContent = "$" + fmt(currentCoin.volume24h);
+      document.getElementById("dPhase").textContent = phaseText(currentCoin);
+
+      drawChart(fresh.klines);
+      loadTrades(currentCoin.id);
+    }, 3000);
+  }
+
+  async function loadTrades(id) {
+    const r = await api(`/api/trades/${id}`);
+    if (!r.ok) return;
+
+    document.getElementById("tradeList").innerHTML = r.trades.map(t => `
+      <div class="coin">
+        <div>
+          <b>${t.side === "buy" ? "買入" : "賣出"}</b>
+          <div class="muted">${t.user}</div>
+        </div>
+        <div style="text-align:right">
+          <div>$${fmt(t.usd)}</div>
+          <div class="muted">$${fmtPrice(t.price)}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  async function createCoin() {
+    const name = document.getElementById("cName").value.trim();
+    const symbol = document.getElementById("cSymbol").value.trim();
+    const initialPrice = Number(document.getElementById("cPrice").value);
+    const supply = Number(document.getElementById("cSupply").value);
+
+    const r = await api("/api/coin/create", {
+      method: "POST",
+      body: JSON.stringify({ name, symbol, initialPrice, supply })
+    });
+
+    if (!r.ok) return alert(r.error);
+    showMarket();
+  }
+
+  async function trade(side) {
+    if (!currentCoin) return;
+    const usd = prompt(side === "buy" ? "買入金額" : "賣出金額");
+    if (!usd) return;
+
+    const r = await api("/api/trade", {
+      method: "POST",
+      body: JSON.stringify({
+        coinId: currentCoin.id,
+        side,
+        usd: Number(usd)
+      })
+    });
+
+    if (!r.ok) return alert(r.error);
+    me = r.user;
+    openCoin(currentCoin.id);
+  }
+
+  async function loadPortfolio() {
+    const r = await api("/api/positions");
+    if (!r.ok) return;
+
+    document.getElementById("cash").textContent = "$" + fmt(me.balance);
+    document.getElementById("posList").innerHTML = r.positions.map(p => `
+      <div class="coin">
+        <div>
+          <b>${p.symbol}</b>
+          <div class="muted">${p.name}</div>
+        </div>
+        <div style="text-align:right">
+          <div>${fmt(p.qty)} 枚</div>
+          <div class="muted">$${fmt(p.value)}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function drawChart(klines) {
+    const canvas = document.getElementById("chart");
+    const ctx = canvas.getContext("2d");
+    const rect = canvas.getBoundingClientRect();
+
+    canvas.width = rect.width * 2;
+    canvas.height = rect.height * 2;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const pad = 24;
+
+    ctx.clearRect(0, 0, w, h);
+    if (!klines || !klines.length) return;
+
+    const prices = klines.flatMap(k => [k.high, k.low]);
+    const minP = Math.min(...prices);
+    const maxP = Math.max(...prices);
+    const range = maxP - minP || 1;
+    const count = klines.length;
+    const barW = (w - pad * 2) / count;
+    const gap = Math.max(2, barW * 0.2);
+
+    klines.forEach((k, i) => {
+      const x = pad + i * barW + gap / 2;
+      const bw = barW - gap;
+      const y = p => h - pad - ((p - minP) / range) * (h - pad * 2);
+
+      const openY = y(k.open);
+      const closeY = y(k.close);
+      const highY = y(k.high);
+      const lowY = y(k.low);
+      const up = k.close >= k.open;
+
+      ctx.fillStyle = up ? "#16c784" : "#ea3943";
+      ctx.fillRect(x, Math.min(openY, closeY), bw, Math.abs(closeY - openY) || 1);
+      ctx.fillRect(x + bw / 2 - 1, highY, 2, lowY - highY);
+    });
+  }
 </script>
-
 </body>
 </html>
