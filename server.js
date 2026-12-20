@@ -1,6 +1,7 @@
 const express = require("express");
 const session = require("express-session");
 const crypto = require("crypto");
+const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -11,7 +12,7 @@ const MAX_K = 240;
 app.use(express.json());
 app.use(session({
   name: "rv2.sid",
-  secret: "dev-secret-change",
+  secret: "dev-secret-change-rugverse",
   resave: false,
   saveUninitialized: false,
   cookie: { maxAge: 30 * 864e5 }
@@ -26,9 +27,8 @@ const hash = p => crypto.createHash("sha256").update(p).digest("hex");
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 function makeUser(username, password, balance) {
-  const id = crypto.randomUUID();
   return {
-    id,
+    id: crypto.randomUUID(),
     username,
     passwordHash: hash(password),
     balance,
@@ -65,12 +65,12 @@ function seed(price) {
   for (let i = MAX_K - 1; i >= 0; i--) {
     const t = now - i * KLINE_MS;
     const open = p;
-    const close = open * rnd(0.98, 1.02);
+    const close = open * rnd(0.985, 1.02);
     out.push({
       time: t,
       open,
-      high: Math.max(open, close) * rnd(1, 1.004),
-      low: Math.min(open, close) * rnd(0.996, 1),
+      high: Math.max(open, close) * rnd(1, 1.005),
+      low: Math.min(open, close) * rnd(0.995, 1),
       close,
       volume: rnd(2000, 7000)
     });
@@ -83,6 +83,7 @@ function makeCoin(name, symbol, price, supply, mode) {
   const id = crypto.randomUUID();
   const klines = seed(price);
   const last = klines[klines.length - 1];
+
   return {
     id,
     name,
@@ -94,7 +95,8 @@ function makeCoin(name, symbol, price, supply, mode) {
     volume24h: 0,
     klines,
     phase: "pump",
-    phaseUntil: Date.now() + 150_000
+    phaseUntil: Date.now() + 150_000,
+    lowLiq: mode === "core" ? 0.5 : 0.95
   };
 }
 
@@ -105,6 +107,7 @@ coins.set("FNTOKEN", makeCoin("PirateToken", "FNTOKEN", 0.88, 1e9, "core"));
 function ensureK(coin) {
   const b = bucket();
   const last = coin.klines[coin.klines.length - 1];
+
   if (!last || last.time !== b) {
     coin.klines.push(kline(coin.price, b));
     if (coin.klines.length > MAX_K) coin.klines.shift();
@@ -113,11 +116,20 @@ function ensureK(coin) {
 
 function fill(coin, side, usd, user) {
   ensureK(coin);
-  const old = coin.price;
-  const impact = Math.min(0.08, usd / 50_000);
-  const next = side === "buy" ? old * (1 + impact) : old * (1 - impact);
-  const k = coin.klines[coin.klines.length - 1];
 
+  const old = coin.price;
+  const lowLiq = coin.lowLiq ?? 0.95;
+  let impact = Math.min(0.12, usd / 45000) / lowLiq;
+
+  if (coin.mode === "core" && coin.phase === "dump") {
+    impact *= 1.8;
+  }
+
+  const next = side === "buy"
+    ? old * (1 + impact)
+    : old * (1 - impact);
+
+  const k = coin.klines[coin.klines.length - 1];
   k.high = Math.max(k.high, next);
   k.low = Math.min(k.low, next);
   k.close = next;
@@ -149,29 +161,29 @@ function fill(coin, side, usd, user) {
 
 function coreSide(coin) {
   if (coin.symbol === "HOODC") {
-    return Math.random() < 0.62 ? "buy" : "sell";
+    return Math.random() < 0.64 ? "buy" : "sell";
   }
 
   if (coin.symbol === "BLOB") {
-    return Math.random() < 0.62 ? "sell" : "buy";
+    return Math.random() < 0.64 ? "sell" : "buy";
   }
 
   if (coin.symbol === "FNTOKEN") {
     if (Date.now() > coin.phaseUntil) {
       if (coin.phase === "pump") {
         coin.phase = "dump";
-        coin.phaseUntil = Date.now() + 1_000;
+        coin.phaseUntil = Date.now() + 1000;
       } else if (coin.phase === "dump") {
         coin.phase = "sideways";
-        coin.phaseUntil = Date.now() + 20_000;
+        coin.phaseUntil = Date.now() + 240_000;
       } else {
         coin.phase = "pump";
-        coin.phaseUntil = Date.now() + 150_000;
+        coin.phaseUntil = Date.now() + 180_000;
       }
     }
 
-    if (coin.phase === "pump") return Math.random() < 0.75 ? "buy" : "sell";
-    if (coin.phase === "dump") return Math.random() < 0.85 ? "sell" : "buy";
+    if (coin.phase === "pump") return Math.random() < 0.78 ? "buy" : "sell";
+    if (coin.phase === "dump") return Math.random() < 0.88 ? "sell" : "buy";
     return Math.random() > 0.5 ? "buy" : "sell";
   }
 
@@ -183,9 +195,14 @@ setInterval(() => {
   for (const id of ["HOODC", "BLOB", "FNTOKEN"]) {
     const c = coins.get(id);
     if (!c) continue;
+
     const targetPerMin = rnd(3000, 8000);
     const amount = (targetPerMin / 12) * rnd(0.6, 1.4);
     fill(c, coreSide(c), amount, { username: "market" });
+
+    if (c.mode === "core" && Math.random() < 0.08) {
+      fill(c, coreSide(c), amount * rnd(1.8, 3), { username: "market" });
+    }
   }
 }, 5000);
 
@@ -364,6 +381,18 @@ app.get("/api/trades/:id", login, (req, res) => {
     .slice(-30)
     .reverse();
   res.json({ ok: true, trades: list });
+});
+
+// 靜態與根頁放在 API 之後
+app.use(express之後
+app.use(express.static(__dirname));
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get(/^\/(?!api).*/, (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
 app.listen(PORT, () => {
