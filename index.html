@@ -2,386 +2,589 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>模擬交易</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>RUGVERSE</title>
 <style>
   :root {
-    --bg:#0b0d10;
-    --card:#14181f;
-    --line:#232936;
-    --green:#16c784;
-    --red:#ea3943;
-    --text:#e8edf5;
-    --muted:#8b95a7;
-    --yellow:#f5b700;
+    --bg: #0b0e13;
+    --card: #121722;
+    --line: #232a36;
+    --txt: #e8edf5;
+    --muted: #8b95a7;
+    --green: #16c784;
+    --red: #ea3943;
+    --yellow: #f5b700;
   }
-  * { box-sizing:border-box; }
+  * { box-sizing: border-box; }
   body {
-    margin:0;
-    background:var(--bg);
-    color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    padding-bottom: 72px;
   }
-  .app { max-width:720px; margin:0 auto; padding:12px; padding-bottom:90px; }
-  .card {
-    background:var(--card);
-    border:1px solid var(--line);
-    border-radius:14px;
-    padding:14px;
-    margin:10px 0;
-  }
-  .row { display:flex; align-items:center; }
-  .between { justify-content:space-between; }
-  .muted { color:var(--muted); font-size:13px; }
-  h2,h3 { margin:6px 0; }
   button {
-    border:0;
-    border-radius:10px;
-    padding:10px 14px;
-    font-weight:700;
-    cursor:pointer;
-    color:#fff;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-weight: 700;
+    color: #fff;
+    background: #1f2937;
+    cursor: pointer;
   }
-  .buy { background:var(--green); }
-  .sell { background:var(--red); }
-  .ghost { background:#222a36; }
   input {
-    width:100%;
-    background:#0f1319;
-    border:1px solid var(--line);
-    border-radius:10px;
-    color:var(--text);
-    padding:10px;
-    margin:6px 0;
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #0f141c;
+    color: var(--txt);
+    margin: 6px 0;
   }
+  .page { display: none; padding: 14px; }
+  .page.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .up { color: var(--green); }
+  .down { color: var(--red); }
+  .coin-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .coin-item:last-child { border-bottom: 0; }
   .chart-wrap {
-    position:relative;
-    width:100%;
-    height:260px;
-    overflow:hidden;
-    border-radius:12px;
-    background:#0f1319;
+    background: #0f1319;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
   }
-  canvas { width:100%; height:100%; display:block; }
-  .coin {
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    padding:10px 0;
-    border-bottom:1px solid var(--line);
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px 8px;
   }
-  .coin:last-child { border-bottom:0; }
+  .chart-symbol b { font-size: 17px; }
+  .tag {
+    margin-left: 8px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(245,183,0,.12);
+    color: var(--yellow);
+  }
+  .chart-price { text-align: right; }
+  .chart-price b { display: block; font-size: 19px; }
+  .chart-body { position: relative; height: 280px; }
+  .chart-bottom {
+    position: relative;
+    height: 58px;
+    border-top: 1px solid var(--line);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .trade-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 62px;
+    display: flex;
+    gap: 8px;
+    padding: 10px 14px;
+    background: rgba(11,14,19,.92);
+    border-top: 1px solid var(--line);
+  }
+  .trade-bar input { flex: 1; margin: 0; }
+  .trade-bar .buy { background: var(--green); }
+  .trade-bar .sell { background: var(--red); }
   .tabbar {
-    position:fixed;
-    left:0;
-    right:0;
-    bottom:0;
-    height:62px;
-    background:rgba(13,16,22,.98);
-    border-top:1px solid var(--line);
-    display:flex;
-    z-index:30;
-    padding-bottom:env(safe-area-inset-bottom);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 62px;
+    display: flex;
+    background: #0f141c;
+    border-top: 1px solid var(--line);
   }
   .tab {
-    flex:1;
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    justify-content:center;
-    gap:3px;
-    color:#7c8798;
-    font-size:11px;
+    flex: 1;
+    text-align: center;
+    padding: 10px 4px;
+    color: var(--muted);
+    font-size: 12px;
   }
-  .tab-icon { font-size:20px; line-height:1; }
-  .tab.active { color:var(--green); }
-  .bottom-bar {
-    position:fixed;
-    left:0;
-    right:0;
-    bottom:62px;
-    background:rgba(11,13,16,.96);
-    border-top:1px solid var(--line);
-    padding:10px 12px;
-    display:none;
-    gap:10px;
-    align-items:center;
-    justify-content:space-between;
-    z-index:25;
+  .tab.active { color: var(--txt); }
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.65);
+    display: none;
+    padding: 20px;
   }
-  .bottom-bar button { flex:1; }
-  .grid2 {
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
-  }
-  .hidden { display:none !important; }
-  .phase-badge {
-    position:absolute;
-    right:8px;
-    top:8px;
-    font-size:12px;
-    font-weight:700;
-    padding:4px 10px;
-    border-radius:20px;
-    background:rgba(245,183,0,.12);
-    color:var(--yellow);
-  }
-  .phase-badge.pump { background:rgba(22,199,132,.12); color:var(--green); }
-  .phase-badge.dump { background:rgba(234,57,67,.12); color:var(--red); }
+  .modal.active { display: flex; align-items: center; }
+  .modal .card { width: 100%; max-width: 420px; margin: auto; }
 </style>
 </head>
 <body>
-<div class="app">
 
-  <div id="authPage" class="card" style="max-width:480px;margin:60px auto;">
-    <h2>九日加密貨幣世界</h2>
-    <p class="muted">純虛擬模擬，不能充值、提現或兌換真實貨幣。</p>
-    <input id="authUser" placeholder="帳號" />
-    <input id="authPass" type="password" placeholder="密碼" />
-    <div class="row between">
-      <button class="buy" onclick="login()">登入</button>
-      <button class="ghost" onclick="register()">註冊</button>
-    </div>
+<div id="home" class="page active">
+  <div class="card">
+    <div class="muted">總資產</div>
+    <div style="font-size:26px;font-weight:800" id="homeCash">$0.00</div>
   </div>
-
-  <div id="homePage" class="hidden">
-    <div class="card">
-      <h3>首頁</h3>
-      <div class="muted">熱門模擬幣</div>
-      <div id="homeCoins"></div>
-    </div>
+  <div class="card">
+    <div class="row"><b>熱門市場</b><button onclick="showPage('market')">全部</button></div>
+    <div id="homeCoins"></div>
   </div>
-
-  <div id="marketPage" class="hidden">
-    <div class="card">
-      <div class="row between">
-        <h3>市場</h3>
-        <button class="ghost" onclick="showCreate()">建立幣</button>
-      </div>
-      <div id="coinList"></div>
-    </div>
-  </div>
-
-  <div id="createPage" class="hidden">
-    <div class="card">
-      <h3>建立幣</h3>
-      <input id="cName" placeholder="幣名" />
-      <input id="cSymbol" placeholder="代號，例如 ABC" />
-      <input id="cPrice" type="number" placeholder="初始價格" />
-      <input id="cSupply" type="number" placeholder="供應量" />
-      <div class="row between">
-        <button class="buy" onclick="createCoin()">建立</button>
-        <button class="ghost" onclick="switchTab('market')">取消</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="detailPage" class="hidden">
-    <button class="ghost" onclick="switchTab('market')">返回市場</button>
-    <div class="card">
-      <h2 id="dName"></h2>
-      <div class="muted" id="dSymbol"></div>
-      <div class="chart-wrap">
-        <div id="phaseBadge" class="phase-badge">狂拉中</div>
-        <canvas id="chart"></canvas>
-      </div>
-      <div class="grid2" style="margin-top:10px;">
-        <div>
-          <div class="muted">目前價格</div>
-          <div id="dPrice"></div>
-        </div>
-        <div>
-          <div class="muted">階段</div>
-          <div id="dPhase"></div>
-        </div>
-        <div>
-          <div class="muted">市值</div>
-          <div id="dMarketCap"></div>
-        </div>
-        <div>
-          <div class="muted">24h 成交量</div>
-          <div id="dVolume"></div>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <h3>即時成交</h3>
-      <div id="tradeList"></div>
-    </div>
-  </div>
-
-  <div id="portfolioPage" class="hidden">
-    <div class="card">
-      <h3>資產組合</h3>
-      <div>現金：<b id="cash"></b></div>
-      <div id="posList"></div>
-    </div>
-  </div>
-
-  <div id="arcadePage" class="hidden">
-    <div class="card">
-      <h3>遊樂場</h3>
-      <div class="muted">老虎機、骰子、猜漲跌後面再接後端結算。</div>
-    </div>
-  </div>
-
-  <div id="morePage" class="hidden">
-    <div class="card">
-      <h3>更多</h3>
-      <div class="muted">排行、商店、成就、設定。</div>
-    </div>
-  </div>
-
 </div>
 
-<div class="bottom-bar" id="bottomBar">
-  <div>
-    <div id="bottomPrice"></div>
-    <div class="muted" id="bottomSymbol"></div>
+<div id="market" class="page">
+  <div class="card">
+    <input id="search" placeholder="搜尋幣名 / symbol" oninput="renderMarket()" />
+    <div id="marketList"></div>
   </div>
-  <button class="sell" onclick="trade('sell')">賣出</button>
-  <button class="buy" onclick="trade('buy')">買入</button>
+  <button onclick="openCreate()">建立自創幣</button>
 </div>
 
-<nav class="tabbar">
-  <div class="tab" data-tab="home" onclick="switchTab('home')">
-    <div class="tab-icon">🏠</div><div>首頁</div>
+<div id="detail" class="page">
+  <div class="chart-wrap">
+    <div class="chart-header">
+      <div class="chart-symbol">
+        <b id="dSymbol">HOODC</b>
+        <span class="tag" id="dPhase">live</span>
+      </div>
+      <div class="chart-price">
+        <b id="dPrice">$0.00</b>
+        <span class="muted" id="dChange">0.00%</span>
+      </div>
+    </div>
+    <div class="chart-body">
+      <canvas id="mainChart"></canvas>
+    </div>
+    <div class="chart-bottom">
+      <canvas id="volChart"></canvas>
+    </div>
   </div>
-  <div class="tab active" data-tab="market" onclick="switchTab('market')">
-    <div class="tab-icon">📈</div><div>市場</div>
+
+  <div class="card">
+    <div class="row"><span class="muted">Market Cap</span><span id="dMcap"></span></div>
+    <div class="row"><span class="muted">24h Volume</span><span id="dVol"></span></div>
   </div>
-  <div class="tab" data-tab="portfolio" onclick="switchTab('portfolio')">
-    <div class="tab-icon">💼</div><div>資產</div>
+
+  <div class="card">
+    <b>最近成交</b>
+    <div id="trades" class="muted"></div>
   </div>
-  <div class="tab" data-tab="arcade" onclick="switchTab('arcade')">
-    <div class="tab-icon">🎰</div><div>遊樂場</div>
+
+  <div class="trade-bar">
+    <input id="tradeUsd" placeholder="USD 金額" inputmode="decimal" />
+    <button class="buy" onclick="trade('buy')">買</button>
+    <button class="sell" onclick="trade('sell')">賣</button>
   </div>
-  <div class="tab" data-tab="more" onclick="switchTab('more')">
-    <div class="tab-icon">☰</div><div>更多</div>
+</div>
+
+<div id="portfolio" class="page">
+  <div class="card">
+    <div class="muted">現金</div>
+    <div style="font-size:24px;font-weight:800" id="pfCash">$0.00</div>
   </div>
-</nav>
+  <div class="card">
+    <b>Coin Holdings</b>
+    <div id="pfList"></div>
+  </div>
+</div>
+
+<div id="arcade" class="page">
+  <div class="card">
+    <b>Hopium 猜漲跌</b>
+    <p class="muted">純虛擬點數，固定負期望。</p>
+    <button onclick="alert('後續接 /api/hopium')">開始</button>
+  </div>
+</div>
+
+<div id="more" class="page">
+  <div class="card">
+    <b>更多</b>
+    <div class="muted">Leaderboard、Shop、Achievements、Treemap 後續補。</div>
+    <button onclick="logout()">登出</button>
+  </div>
+</div>
+
+<div class="tabbar">
+  <div class="tab active" onclick="showPage('home')">Home</div>
+  <div class="tab" onclick="showPage('market')">Market</div>
+  <div class="tab" onclick="showPage('portfolio')">Portfolio</div>
+  <div class="tab" onclick="showPage('arcade')">Arcade</div>
+  <div class="tab" onclick="showPage('more')">More</div>
+</div>
+
+<div class="modal" id="loginModal">
+  <div class="card">
+    <b>登入</b>
+    <input id="loginUser" placeholder="帳號" />
+    <input id="loginPass" type="password" placeholder="密碼" />
+    <button onclick="login()">登入</button>
+  </div>
+</div>
+
+<div class="modal" id="createModal">
+  <div class="card">
+    <b>建立幣</b>
+    <input id="cName" placeholder="名稱" />
+    <input id="cSymbol" placeholder="代號" />
+    <input id="cPrice" placeholder="初始價" inputmode="decimal" />
+    <input id="cSupply" placeholder="供應量" inputmode="decimal" />
+    <div class="row">
+      <button onclick="closeCreate()">取消</button>
+      <button onclick="createCoin()">建立</button>
+    </div>
+  </div>
+</div>
 
 <script>
-  let currentCoin = null;
-  let me = null;
-  let chartTimer = null;
-  let lastKCount = 0;
+let currentCoin = null;
+let lastKCount = 0;
+let lastDataSig = "";
 
-  async function api(url, opts = {}) {
-    const res = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
-      ...opts
-    });
-    return res.json();
+function fmtPrice(p) {
+  if (p >= 1000) return "$" + p.toLocaleString("en-US", {maximumFractionDigits: 2});
+  if (p >= 1) return "$" + p.toFixed(2);
+  return "$" + p.toFixed(6);
+}
+function fmtUsd(n) {
+  return "$" + Number(n).toLocaleString("en-US", {maximumFractionDigits: 2});
+}
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  event?.currentTarget?.classList?.add("active");
+  if (id === "portfolio") loadPortfolio();
+  if (id === "market") loadCoins();
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!data.ok && data.error === "請先登入") {
+    document.getElementById("loginModal").classList.add("active");
   }
+  return data;
+}
 
-  function fmt(n, dec = 4) {
-    return Number(n).toLocaleString("zh-TW", { maximumFractionDigits: dec });
+async function login() {
+  const username = document.getElementById("loginUser").value;
+  const password = document.getElementById("loginPass").value;
+  const r = await api("/api/login", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({username, password})
+  });
+  if (r.ok) {
+    document.getElementById("loginModal").classList.remove("active");
+    loadCoins();
+    loadMe();
+  } else {
+    alert(r.error);
   }
+}
 
-  function fmtPrice(n) {
-    if (n >= 1000) return fmt(n, 2);
-    if (n >= 1) return fmt(n, 4);
-    return fmt(n, 6);
+async function logout() {
+  await api("/api/logout", {method: "POST"});
+  location.reload();
+}
+
+async function loadMe() {
+  const r = await api("/api/me");
+  if (r.ok) {
+    document.getElementById("homeCash").textContent = fmtUsd(r.user.cash);
   }
+}
 
-  async function login() {
-    const r = await api("/api/login", {
-      method: "POST",
-      body: JSON.stringify({
-        username: document.getElementById("authUser").value,
-        password: document.getElementById("authPass").value
-      })
-    });
-    if (!r.ok) return alert(r.error);
-    me = r.user;
-    switchTab("market");
-  }
+async function loadCoins() {
+  const r = await api("/api/coins");
+  if (!r.ok) return;
+  window.coins = r.coins;
+  renderMarket();
+  renderHome();
+}
 
-  async function register() {
-    const r = await api("/api/register", {
-      method: "POST",
-      body: JSON.stringify({
-        username: document.getElementById("authUser").value,
-        password: document.getElementById("authPass").value
-      })
-    });
-    if (!r.ok) return alert(r.error);
-    me = r.user;
-    switchTab("market");
-  }
+function renderHome() {
+  const box = document.getElementById("homeCoins");
+  box.innerHTML = (window.coins || []).slice(0, 6).map(c => `
+    <div class="coin-item" onclick="openCoin('${c.id}')">
+      <div><b>${c.symbol}</b><div class="muted">${c.name}</div></div>
+      <div class="${c.price >= 0 ? "up" : ""}">${fmtPrice(c.price)}</div>
+    </div>
+  `).join("");
+}
 
-  function showPage(id) {
-    ["authPage","homePage","marketPage","createPage","detailPage","portfolioPage","arcadePage","morePage"]
-      .forEach(x => document.getElementById(x).classList.add("hidden"));
-    document.getElementById(id).classList.remove("hidden");
-  }
-
-  function switchTab(tab) {
-    clearInterval(chartTimer);
-    document.getElementById("bottomBar").style.display = "none";
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-    const el = document.querySelector(`.tab[data-tab="${tab}"]`);
-    if (el) el.classList.add("active");
-
-    if (tab === "home") {
-      showPage("homePage");
-      loadHome();
-    } else if (tab === "market") {
-      showPage("marketPage");
-      loadCoins();
-    } else if (tab === "portfolio") {
-      showPage("portfolioPage");
-      loadPortfolio();
-    } else if (tab === "arcade") {
-      showPage("arcadePage");
-    } else if (tab === "more") {
-      showPage("morePage");
-    }
-  }
-
-  function showCreate() {
-    showPage("createPage");
-  }
-
-  function phaseText(c) {
-    if (c.mode !== "core") return "一般幣";
-    if (c.phase === "pump") return "狂拉中";
-    if (c.phase === "dump") return "暴跌";
-    if (c.phase === "sideways") return "橫盤";
-    return "一般";
-  }
-
-  function phaseClass(c) {
-    if (c.phase === "pump") return "pump";
-    if (c.phase === "dump") return "dump";
-    return "";
-  }
-
-  async function loadCoins() {
-    const r = await api("/api/coins");
-    if (!r.ok) return;
-
-    document.getElementById("coinList").innerHTML = r.coins.map(c => `
-      <div class="coin" onclick="openCoin('${c.id}')">
-        <div>
-          <b>${c.name}</b>
-          <div class="muted">${c.symbol} · ${phaseText(c)}</div>
-        </div>
-        <div style="text-align:right">
-          <div>$${fmtPrice(c.price)}</div>
-          <div class="muted">市值 $${fmt(c.marketCap)}</div>
-        </div>
+function renderMarket() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const list = (window.coins || []).filter(c =>
+    c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q)
+  );
+  document.getElementById("marketList").innerHTML = list.map(c => `
+    <div class="coin-item" onclick="openCoin('${c.id}')">
+      <div>
+        <b>${c.symbol}</b>
+        <div class="muted">${c.name} · ${c.mode === "core" ? "核心" : "自創"}</div>
       </div>
-    `).join("");
+      <div style="text-align:right">
+        <div>${fmtPrice(c.price)}</div>
+        <div class="muted">${c.phase || ""}</div>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function openCoin(id) {
+  const r = await api("/api/coins/" + id);
+  if (!r.ok) return;
+  currentCoin = r.coin;
+  lastKCount = 0;
+  showPage("detail");
+  renderDetail();
+  drawMain(currentCoin.klines, true);
+  drawVol(currentCoin.klines, true);
+  loadTrades();
+}
+
+function renderDetail() {
+  const c = currentCoin;
+  document.getElementById("dSymbol").textContent = c.symbol;
+  document.getElementById("dPhase").textContent = c.phase || "live";
+  document.getElementById("dPrice").textContent = fmtPrice(c.price);
+  document.getElementById("dMcap").textContent = fmtUsd(c.marketCap);
+  document.getElementById("dVol").textContent = fmtUsd(c.volume24h);
+  const first = c.klines[0]?.open || c.price;
+  const chg = ((c.price - first) / first) * 100;
+  const el = document.getElementById("dChange");
+  el.textContent = chg.toFixed(2) + "%";
+  el.className = chg >= 0 ? "up" : "down";
+}
+
+function priceY(p, min, max, h, pad) {
+  return h - pad - ((p - min) / (max - min || 1)) * (h - pad * 2);
+}
+
+function drawMain(klines, full) {
+  const canvas = document.getElementById("mainChart");
+  const ctx = canvas.getContext("2d");
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const pad = 18 * dpr;
+  const axisW = 56 * dpr;
+
+  if (!klines?.length) return;
+
+  const visible = klines.slice(-120);
+  const highs = visible.map(k => k.high);
+  const lows = visible.map(k => k.low);
+  let max = Math.max(...highs);
+  let min = Math.min(...lows);
+  const padP = (max - min) * 0.08 || max * 0.01;
+  max += padP;
+  min -= padP;
+
+  const n = visible.length;
+  const slot = (w - pad * 2 - axisW) / n;
+  const bodyW = Math.max(2 * dpr, slot * 0.62);
+
+  const sig = n + ":" + visible[n - 1].close + ":" + min + ":" + max;
+  if (!full && sig === lastDataSig) return;
+
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.font = `${11 * dpr}px ui-monospace, monospace`;
+  ctx.textAlign = "right";
+
+  for (let i = 0; i <= 5; i++) {
+    const y = pad + ((h - pad * 2) / 5) * i;
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(w - axisW, y);
+    ctx.stroke();
+    const p = max - ((max - min) / 5) * i;
+    ctx.fillText(fmtPrice(p), w - 8 * dpr, y + 4 * dpr);
   }
 
-  async function loadHome() {
-    const r = await api("/api/coins");
-    if (!r.ok) return;
+  visible.forEach((k, i) => {
+    const x = pad + i * slot + slot / 2;
+    const up = k.close >= k.open;
+    const color = up ? "#16c784" : "#ea3943";
+    const yO = priceY(k.open, min, max, h, pad);
+    const yC = priceY(k.close, min, max, h, pad);
+    const yH = priceY(k.high, min, max, h, pad);
+    const yL = priceY(k.low, min, max, h, pad);
 
-    document.getElementById("homeCoins").innerHTML = r.coins.slice(0, 6).map(c => `
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x, yH);
+    ctx.lineTo(x, yL);
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    const top = Math.min(yO, yC);
+    const bh = Math.max(1 * dpr, Math.abs(yC - yO));
+    ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+  });
+
+  const last = visible[n - 1];
+  const yLast = priceY(last.close, min, max, h, pad);
+  const up = last.close >= last.open;
+  ctx.strokeStyle = up ? "#16c784" : "#ea3943";
+  ctx.setLineDash([4 * dpr, 3 * dpr]);
+  ctx.beginPath();
+  ctx.moveTo(pad, yLast);
+  ctx.lineTo(w - axisW, yLast);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = up ? "#16c784" : "#ea3943";
+  ctx.fillRect(w - axisW, yLast - 10 * dpr, axisW, 20 * dpr);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.fillText(fmtPrice(last.close), w - axisW / 2, yLast + 4 * dpr);
+
+  lastDataSig = sig;
+  lastKCount = n;
+}
+
+function drawVol(klines, full) {
+  const canvas = document.getElementById("volChart");
+  const ctx = canvas.getContext("2d");
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const pad = 6 * dpr;
+  if (!klines?.length) return;
+
+  const visible = klines.slice(-120);
+  const maxV = Math.max(...visible.map(k => k.volume)) || 1;
+  const n = visible.length;
+  const slot = (w - pad * 2) / n;
+  const bw = Math.max(2 * dpr, slot * 0.62);
+
+  ctx.clearRect(0, 0, w, h);
+  visible.forEach((k, i) => {
+    const x = pad + i * slot + slot / 2;
+    const bh = (k.volume / maxV) * (h - pad * 2);
+    const y = h - pad - bh;
+    ctx.fillStyle = k.close >= k.open
+      ? "rgba(22,199,132,.55)"
+      : "rgba(234,57,67,.55)";
+    ctx.fillRect(x - bw / 2, y, bw, bh);
+  });
+}
+
+async function refreshDetail() {
+  if (!currentCoin) return;
+  const r = await api("/api/coins/" + currentCoin.id);
+  if (!r.ok) return;
+  currentCoin = r.coin;
+  renderDetail();
+  drawMain(currentCoin.klines, false);
+  drawVol(currentCoin.klines, false);
+}
+
+async function loadTrades() {
+  const r = await api("/api/coins/" + currentCoin.id + "/trades");
+  if (!r.ok) return;
+  document.getElementById("trades").innerHTML = r.trades.slice(0, 12).map(t => `
+    <div class="row">
+      <span class="${t.side === "buy" ? "up" : "down"}">${t.side === "buy" ? "買" : "賣"}</span>
+      <span>${fmtPrice(t.price)}</span>
+      <span>${fmtUsd(t.usd)}</span>
+    </div>
+  `).join("");
+}
+
+async function trade(side) {
+  const usd = Number(document.getElementById("tradeUsd").value);
+  const r = await api("/api/trade", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({coinId: currentCoin.id, side, usd})
+  });
+  if (!r.ok) return alert(r.error);
+  document.getElementById("tradeUsd").value = "";
+  refreshDetail();
+  loadMe();
+}
+
+function openCreate() {
+  document.getElementById("createModal").classList.add("active");
+}
+function closeCreate() {
+  document.getElementById("createModal").classList.remove("active");
+}
+async function createCoin() {
+  const body = {
+    name: document.getElementById("cName").value,
+    symbol: document.getElementById("cSymbol").value,
+    initialPrice: Number(document.getElementById("cPrice").value),
+    supply: Number(document.getElementById("cSupply").value)
+  };
+  const r = await api("/api/coins", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) return alert(r.error);
+  closeCreate();
+  loadCoins();
+}
+
+async function loadPortfolio() {
+  const r = await api("/api/positions");
+  if (!r.ok) return;
+  document.getElementById("pfCash").textContent = fmtUsd(r.cash);
+  document.getElementById("pfList").innerHTML = r.positions.map(p => `
+    <div class="coin-item">
+      <div>
+        <b>${p.symbol}</b>
+        <div class="muted">${p.qty.toFixed(6)} · avg ${fmtPrice(p.avgPrice)}</div>
+      </div>
+      <div style="text-align:right">
+        <div>${fmtUsd(p.value)}</div>
+        <div class="${p.pnl >= 0 ? "up" : "down"}">${p.pnl >= 0 ? "+" : ""}${fmtUsd(p.pnl)}</div>
+      </div>
+    </div>
+  `).join("") || "<div class='muted'>沒有持倉</div>";
+}
+
+loadMe();
+loadCoins();
+setInterval(refreshDetail, 2500);
+setInterval(() => { if (currentCoin) loadTrades(); }, 4000);
+</script>
+</body>
+</html>
+s").innerHTML = r.coins.slice(0, 6).map(c => `
       <div class="coin" onclick="openCoin('${c.id}')">
         <div>
           <b>${c.name}</b>
