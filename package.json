@@ -1,6 +1,6 @@
 {
-  "name": "rugverse-v2",
-  "version": "1.0.0",
+  "name": "josh001",
+  "version": "1.5.0",
   "private": true,
   "scripts": {
     "start": "node server.js"
