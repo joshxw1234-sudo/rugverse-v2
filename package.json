@@ -1,7 +1,7 @@
 {
   "name": "rugverse-v2",
   "version": "1.0.0",
-  "main": "server.js",
+  "private": true,
   "scripts": {
     "start": "node server.js"
   },
