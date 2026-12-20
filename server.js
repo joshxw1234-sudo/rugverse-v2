@@ -1,273 +1,279 @@
 const express = require("express");
 const session = require("express-session");
-const crypto = require("crypto");
 const path = require("path");
+const crypto = require("crypto");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
-const FEE = 0.01;
-const KLINE_MS = 60_000;
-const MAX_K = 240;
 
+app.set("trust proxy", 1);
 app.use(express.json());
 app.use(session({
-  name: "rv2.sid",
-  secret: "dev-secret-change-rugverse",
+  name: "rugv2.sid",
+  secret: "dev-only-change-me",
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 30 * 864e5 }
+  cookie: { maxAge: 1000 * 60 * 60 * 24 }
 }));
+
+const FEE_RATE = 0.01;
+const KLINE_MS = 60_000;
+const MAX_K = 240;
+const ONLINE_REQUIRED_MS = 30 * 60 * 1000;
+const ONLINE_REWARD = 100;
 
 const users = new Map();
 const coins = new Map();
 const positions = new Map();
 const trades = [];
+const onlineSince = new Map();
 
-const hash = p => crypto.createHash("sha256").update(p).digest("hex");
-const rnd = (a, b) => a + Math.random() * (b - a);
+function sha256(s) {
+  return crypto.createHash("sha256").update(s).digest("hex");
+}
 
-function makeUser(username, password, balance) {
+function uid() {
+  return crypto.randomBytes(8).toString("hex");
+}
+
+function fmtNum(n) {
+  return Number(n).toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+
+function makeKline(open, time) {
   return {
-    id: crypto.randomUUID(),
-    username,
-    passwordHash: hash(password),
-    balance,
-    onlineSince: null
+    time,
+    open,
+    high: open,
+    low: open,
+    close: open,
+    volume: 0
   };
 }
 
-const admin = makeUser("930904A", "devid345", 1_000_000_000);
-admin.isAdmin = true;
-users.set(admin.id, admin);
-
-function pubUser(u) {
-  return {
-    id: u.id,
-    username: u.username,
-    balance: u.balance,
-    isAdmin: !!u.isAdmin
-  };
-}
-
-function bucket() {
-  return Math.floor(Date.now() / KLINE_MS) * KLINE_MS;
-}
-
-function kline(open, time) {
-  return { time, open, high: open, low: open, close: open, volume: 0 };
-}
-
-function seed(price) {
-  const out = [];
-  let p = price;
-  const now = bucket();
-
-  for (let i = MAX_K - 1; i >= 0; i--) {
+function seedKlines(coin, points = 120) {
+  const now = Date.now();
+  const arr = [];
+  let p = coin.price;
+  for (let i = points - 1; i >= 0; i--) {
     const t = now - i * KLINE_MS;
     const open = p;
-    const close = open * rnd(0.985, 1.02);
-    out.push({
+    const drift = coin.mode === "core"
+      ? (coin.symbol === "HOODC" ? 0.004 : coin.symbol === "BLOB" ? -0.004 : 0.001)
+      : 0;
+    const close = Math.max(0.000001, open * (1 + drift + (Math.random() - 0.5) * 0.01));
+    arr.push({
       time: t,
       open,
-      high: Math.max(open, close) * rnd(1, 1.005),
-      low: Math.min(open, close) * rnd(0.995, 1),
+      high: Math.max(open, close) * (1 + Math.random() * 0.004),
+      low: Math.min(open, close) * (1 - Math.random() * 0.004),
       close,
-      volume: rnd(2000, 7000)
+      volume: coin.mode === "core" ? 2000 + Math.random() * 6000 : 0
     });
     p = close;
   }
-  return out;
+  coin.price = arr[arr.length - 1].close;
+  coin.klines = arr;
 }
 
-function makeCoin(name, symbol, price, supply, mode) {
-  const id = crypto.randomUUID();
-  const klines = seed(price);
-  const last = klines[klines.length - 1];
-
-  return {
+function createCoinBase(cfg) {
+  const id = cfg.id || uid();
+  const coin = {
     id,
-    name,
-    symbol,
-    mode,
-    price: last.close,
-    supply,
-    marketCap: last.close * supply,
+    name: cfg.name,
+    symbol: cfg.symbol,
+    price: cfg.initialPrice,
+    supply: cfg.supply,
+    marketCap: cfg.initialPrice * cfg.supply,
     volume24h: 0,
-    klines,
-    phase: "pump",
-    phaseUntil: Date.now() + 150_000,
-    lowLiq: mode === "core" ? 0.5 : 0.95
+    mode: cfg.mode || "passive",
+    phase: cfg.phase || "live",
+    phaseEndsAt: cfg.phaseEndsAt || 0,
+    klines: [],
+    createdAt: Date.now(),
+    creator: cfg.creator || null
   };
+  seedKlines(coin);
+  coins.set(id, coin);
+  return coin;
 }
 
-coins.set("HOODC", makeCoin("HOODCLASSICS", "HOODC", 10.64, 1e9, "core"));
-coins.set("BLOB", makeCoin("BLOB", "BLOB", 10.11, 1e9, "core"));
-coins.set("FNTOKEN", makeCoin("PirateToken", "FNTOKEN", 0.88, 1e9, "core"));
+createCoinBase({
+  id: "hoodc",
+  name: "HOODC",
+  symbol: "HOODC",
+  initialPrice: 10.64,
+  supply: 1_000_000_000,
+  mode: "core"
+});
 
-function ensureK(coin) {
-  const b = bucket();
-  const last = coin.klines[coin.klines.length - 1];
+createCoinBase({
+  id: "blob",
+  name: "BLOB",
+  symbol: "BLOB",
+  initialPrice: 10.11,
+  supply: 1_000_000_000,
+  mode: "core"
+});
 
-  if (!last || last.time !== b) {
-    coin.klines.push(kline(coin.price, b));
+createCoinBase({
+  id: "fntoken",
+  name: "FNTOKEN",
+  symbol: "FNTOKEN",
+  initialPrice: 0.88,
+  supply: 1_000_000_000,
+  mode: "core",
+  phase: "pump",
+  phaseEndsAt: Date.now() + 180_000
+});
+
+function ensureUser(username) {
+  if (users.has(username)) return users.get(username);
+  const u = {
+    username,
+    password: sha256("devid345"),
+    cash: username === "930904A" ? 1_000_000_000 : 10_000,
+    createdAt: Date.now()
+  };
+  users.set(username, u);
+  return u;
+}
+
+function updateLastKline(coin, price, usdVolume) {
+  const now = Date.now();
+  let k = coin.klines[coin.klines.length - 1];
+  if (!k || now - k.time >= KLINE_MS) {
+    k = makeKline(coin.price, now);
+    coin.klines.push(k);
     if (coin.klines.length > MAX_K) coin.klines.shift();
   }
+  k.close = price;
+  k.high = Math.max(k.high, price);
+  k.low = Math.min(k.low, price);
+  k.volume += usdVolume;
 }
 
-function fill(coin, side, usd, user) {
-  ensureK(coin);
-
-  const old = coin.price;
-  const lowLiq = coin.lowLiq ?? 0.95;
-  let impact = Math.min(0.12, usd / 45000) / lowLiq;
-
-  if (coin.mode === "core" && coin.phase === "dump") {
-    impact *= 1.8;
-  }
-
+function fill(coin, side, usdAmount) {
+  const oldPrice = coin.price;
+  const impact = Math.min(0.08, usdAmount / 50000);
   const next = side === "buy"
-    ? old * (1 + impact)
-    : old * (1 - impact);
-
-  const k = coin.klines[coin.klines.length - 1];
-  k.high = Math.max(k.high, next);
-  k.low = Math.min(k.low, next);
-  k.close = next;
-  k.volume += usd;
+    ? oldPrice * (1 + impact)
+    : oldPrice * (1 - impact);
 
   coin.price = next;
   coin.marketCap = next * coin.supply;
-  coin.volume24h += usd;
+  coin.volume24h += usdAmount;
 
-  const fee = usd * FEE;
-  const net = usd - fee;
-  const qty = net / old;
-
-  trades.push({
-    id: crypto.randomUUID(),
+  const trade = {
+    id: uid(),
     coinId: coin.id,
-    symbol: coin.symbol,
     side,
-    usd,
-    fee,
-    price: old,
-    qty,
-    user: user?.username || "market",
+    price: next,
+    usd: usdAmount,
     time: Date.now()
-  });
+  };
+  trades.push(trade);
+  if (trades.length > 1000) trades.shift();
 
-  return { price: old, next, fee, net, qty };
+  updateLastKline(coin, next, usdAmount);
+  return trade;
 }
 
 function coreSide(coin) {
-  if (coin.symbol === "HOODC") {
-    return Math.random() < 0.64 ? "buy" : "sell";
-  }
-
-  if (coin.symbol === "BLOB") {
-    return Math.random() < 0.64 ? "sell" : "buy";
-  }
+  if (coin.symbol === "HOODC") return Math.random() < 0.63 ? "buy" : "sell";
+  if (coin.symbol === "BLOB") return Math.random() < 0.63 ? "sell" : "buy";
 
   if (coin.symbol === "FNTOKEN") {
-    if (Date.now() > coin.phaseUntil) {
+    if (Date.now() > coin.phaseEndsAt) {
       if (coin.phase === "pump") {
         coin.phase = "dump";
-        coin.phaseUntil = Date.now() + 1000;
+        coin.phaseEndsAt = Date.now() + 1000;
       } else if (coin.phase === "dump") {
         coin.phase = "sideways";
-        coin.phaseUntil = Date.now() + 240_000;
+        coin.phaseEndsAt = Date.now() + 240_000;
       } else {
         coin.phase = "pump";
-        coin.phaseUntil = Date.now() + 180_000;
+        coin.phaseEndsAt = Date.now() + 180_000;
       }
     }
-
-    if (coin.phase === "pump") return Math.random() < 0.78 ? "buy" : "sell";
-    if (coin.phase === "dump") return Math.random() < 0.88 ? "sell" : "buy";
-    return Math.random() > 0.5 ? "buy" : "sell";
+    if (coin.phase === "pump") return Math.random() < 0.76 ? "buy" : "sell";
+    if (coin.phase === "dump") return Math.random() < 0.86 ? "sell" : "buy";
+    return Math.random() < 0.5 ? "buy" : "sell";
   }
-
-  return Math.random() > 0.5 ? "buy" : "sell";
+  return Math.random() < 0.5 ? "buy" : "sell";
 }
 
-// 只有三隻核心幣自動成交；自創幣不進來
-setInterval(() => {
-  for (const id of ["HOODC", "BLOB", "FNTOKEN"]) {
-    const c = coins.get(id);
-    if (!c) continue;
-
-    const targetPerMin = rnd(3000, 8000);
-    const amount = (targetPerMin / 12) * rnd(0.6, 1.4);
-    fill(c, coreSide(c), amount, { username: "market" });
-
-    if (c.mode === "core" && Math.random() < 0.08) {
-      fill(c, coreSide(c), amount * rnd(1.8, 3), { username: "market" });
-    }
+function coreMarketTick() {
+  for (const coin of coins.values()) {
+    if (coin.mode !== "core") continue;
+    const targetPerMin = 3000 + Math.random() * 5000;
+    const amount = targetPerMin / 12;
+    fill(coin, coreSide(coin), amount);
   }
-}, 5000);
+ amount);
+  }
+}
+setInterval(coreMarketTick, 5000);
 
-function login(req, res, next) {
-  const u = users.get(req.session.userId);
-  if (!u) return res.status(401).json({ ok: false, error: "請先登入" });
-  req.user = u;
+function requireAuth(req, res, next) {
+  if (!req.session.username) return res.status(401).json({ ok: false, error: "請先登入" });
   next();
 }
 
-app.post("/api/register", (req, res) => {
-  const { username, password } = req.body;
-  if (!username || !password) {
-    return res.status(400).json({ ok: false, error: "資料不完整" });
-  }
-
-  for (const u of users.values()) {
-    if (u.username === username) {
-      return res.status(400).json({ ok: false, error: "帳號已存在" });
-    }
-  }
-
-  const u = makeUser(username, password, 10_000);
-  users.set(u.id, u);
-  req.session.userId = u.id;
-  res.json({ ok: true, user: pubUser(u) });
-});
-
 app.post("/api/login", (req, res) => {
-  const { username, password } = req.body;
-  const u = [...users.values()].find(x => x.username === username);
+  const { username, password } = req.body || {};
+  if (!username || !password) return res.status(400).json({ ok: false, error: "缺少帳密" });
+  const u = ensureUser(username);
+  if (u.password !== sha256(password)) return res.status(401).json({ ok: false, error: "帳密錯誤" });
+  req.session.username = username;
+  onlineSince.set(username, Date.now());
+  res.json({ ok: true, user: { username: u.username, cash: u.cash } });
+});
 
-  if (!u || u.passwordHash !== hash(password)) {
-    return res.status(401).json({ ok: false, error: "帳號或密碼錯誤" });
+app.post("/api/logout", (req, res) => {
+  req.session.destroy(() => res.json({ ok: true }));
+});
+
+app.get("/api/me", requireAuth, (req, res) => {
+  const u = users.get(req.session.username);
+  res.json({ ok: true, user: { username: u.username, cash: u.cash } });
+});
+
+app.post("/api/heartbeat", requireAuth, (req, res) => {
+  const now = Date.now();
+  if (!onlineSince.has(req.session.username)) onlineSince.set(req.session.username, now);
+  res.json({ ok: true, onlineMs: now - onlineSince.get(req.session.username) });
+});
+
+app.post("/api/claim-online", requireAuth, (req, res) => {
+  const u = users.get(req.session.username);
+  const start = onlineSince.get(req.session.username) || Date.now();
+  const ms = Date.now() - start;
+  if (ms < ONLINE_REQUIRED_MS) {
+    return res.status(400).json({ ok: false, error: "尚未滿 30 分鐘", onlineMs: ms });
   }
-
-  u.onlineSince = Date.now();
-  req.session.userId = u.id;
-  res.json({ ok: true, user: pubUser(u) });
+  u.cash += ONLINE_REWARD;
+  onlineSince.set(req.session.username, Date.now());
+  res.json({ ok: true, reward: ONLINE_REWARD, cash: u.cash });
 });
 
-app.get("/api/me", login, (req, res) => {
-  res.json({ ok: true, user: pubUser(req.user) });
+app.get("/api/coins", (req, res) => {
+  const list = [...coins.values()].map(c => ({
+    id: c.id,
+    name: c.name,
+    symbol: c.symbol,
+    price: c.price,
+    marketCap: c.marketCap,
+    volume24h: c.volume24h,
+    mode: c.mode,
+    phase: c.phase
+  }));
+  res.json({ ok: true, coins: list });
 });
 
-app.get("/api/coins", login, (req, res) => {
-  res.json({
-    ok: true,
-    coins: [...coins.values()].map(c => ({
-      id: c.id,
-      name: c.name,
-      symbol: c.symbol,
-      price: c.price,
-      marketCap: c.marketCap,
-      volume24h: c.volume24h,
-      mode: c.mode,
-      phase: c.phase
-    }))
-  });
-});
-
-app.get("/api/coins/:id", login, (req, res) => {
+app.get("/api/coins/:id", (req, res) => {
   const c = coins.get(req.params.id);
-  if (!c) return res.status(404).json({ ok: false, error: "找不到幣" });
-  ensureK(c);
+  if (!c) return res.status(404).json({ ok: false, error: "幣不存在" });
   res.json({
     ok: true,
     coin: {
@@ -278,123 +284,110 @@ app.get("/api/coins/:id", login, (req, res) => {
       marketCap: c.marketCap,
       volume24h: c.volume24h,
       mode: c.mode,
-      phase: c.phase
-    },
-    klines: c.klines
+      phase: c.phase,
+      klines: c.klines.slice(-MAX_K)
+    }
   });
 });
 
-app.post("/api/coin/create", login, (req, res) => {
-  const { name, symbol, initialPrice, supply } = req.body;
-  const p = Number(initialPrice);
-  const s = Number(supply);
-
-  if (!name || !symbol || !p || !s) {
-    return res.status(400).json({ ok: false, error: "資料錯誤" });
-  }
-
-  const c = makeCoin(name, symbol.toUpperCase(), p, s, "passive");
-  coins.set(c.id, c);
-  res.json({ ok: true, coin: c });
-});
-
-app.post("/api/trade", login, (req, res) => {
-  const { coinId, side, usd } = req.body;
-  const c = coins.get(coinId);
-  const amount = Number(usd);
-
-  if (!c) return res.status(404).json({ ok: false, error: "找不到幣" });
-  if (!["buy", "sell"].includes(side) || !Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ ok: false, error: "交易錯誤" });
-  }
-
-  const u = req.user;
-
-  if (side === "buy") {
-    if (u.balance < amount) {
-      return res.status(400).json({ ok: false, error: "餘額不足" });
-    }
-
-    u.balance -= amount;
-    const f = fill(c, "buy", amount, u);
-
-    let pos = positions.get(u.id + ":" + c.id);
-    if (!pos) {
-      pos = { qty: 0, avg: 0 };
-      positions.set(u.id + ":" + c.id, pos);
-    }
-
-    const total = pos.qty + f.qty;
-    pos.avg = (pos.avg * pos.qty + f.qty * f.price) / total;
-    pos.qty = total;
-
-    return res.json({ ok: true, fill: f, user: pubUser(u) });
-  }
-
-  const pos = positions.get(u.id + ":" + c.id);
-  if (!pos || pos.qty <= 0) {
-    return res.status(400).json({ ok: false, error: "沒有持倉" });
-  }
-
-  const qty = amount / c.price;
-  if (qty > pos.qty) {
-    return res.status(400).json({ ok: false, error: "持倉不足" });
-  }
-
-  const gross = qty * c.price;
-  const f = fill(c, "sell", gross, u);
-
-  pos.qty -= qty;
-  u.balance += f.net;
-
-  if (pos.qty <= 0) {
-    positions.delete(u.id + ":" + c.id);
-  }
-
-  res.json({ ok: true, fill: f, user: pubUser(u) });
-});
-
-app.get("/api/positions", login, (req, res) => {
-  const list = [];
-
-  for (const [key, p] of positions) {
-    if (!key.startsWith(req.user.id + ":")) continue;
-    const cid = key.split(":")[1];
-    const c = coins.get(cid);
-    if (!c) continue;
-
-    list.push({
-      symbol: c.symbol,
-      name: c.name,
-      qty: p.qty,
-      avg: p.avg,
-      value: p.qty * c.price
-    });
-  }
-
-  res.json({ ok: true, positions: list });
-});
-
-app.get("/api/trades/:id", login, (req, res) => {
-  const list = trades
-    .filter(t => t.coinId === req.params.id)
-    .slice(-30)
-    .reverse();
+app.get("/api/coins/:id/trades", (req, res) => {
+  const list = trades.filter(t => t.coinId === req.params.id).slice(-30).reverse();
   res.json({ ok: true, trades: list });
 });
 
-// 靜態與根頁放在 API 之後
-app.use(express之後
-app.use(express.static(__dirname));
+app.post("/api/coins", requireAuth, (req, res) => {
+  const { name, symbol, initialPrice, supply } = req.body || {};
+  if (!name || !symbol || !Number(initialPrice) || !Number(supply)) {
+    return res.status(400).json({ ok: false, error: "資料不完整" });
+  }
+  const coin = createCoinBase({
+    name,
+    symbol: String(symbol).toUpperCase(),
+    initialPrice: Number(initialPrice),
+    supply: Number(supply),
+    mode: "passive",
+    creator: req.session.username
+  });
+  res.json({ ok: true, coin: { id: coin.id } });
+});
 
+app.post("/api/trade", requireAuth, (req, res) => {
+  const { coinId, side, usd } = req.body || {};
+  const amount = Number(usd);
+  const coin = coins.get(coinId);
+  const u = users.get(req.session.username);
+  if (!coin) return res.status(404).json({ ok: false, error: "幣不存在" });
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ ok: false, error: "金額錯誤" });
+  }
+
+  const fee = amount * FEE_RATE;
+  const net = amount - fee;
+
+  if (side === "buy") {
+    if (u.cash < amount) return res.status(400).json({ ok: false, error: "餘額不足" });
+    u.cash -= amount;
+    const qty = net / coin.price;
+    const key = `${u.username}:${coin.id}`;
+    const pos = positions.get(key) || { qty: 0, avgPrice: 0 };
+    pos.avgPrice = (pos.avgPrice * pos.qty + qty * coin.price) / (pos.qty + qty);
+    pos.qty += qty;
+    positions.set(key, pos);
+    fill(coin, "buy", amount);
+  } else if (side === "sell") {
+    const key = `${u.username}:${coin.id}`;
+    const pos = positions.get(key);
+    if (!pos || pos.qty <= 0) return res.status(400).json({ ok: false, error: "沒有持倉" });
+    const qty = net / coin.price;
+    if (qty > pos.qty) return res.status(400).json({ ok: false, error: "持倉不足" });
+    pos.qty -= qty;
+    u.cash += net;
+    if (pos.qty <= 1e-12) positions.delete(key);
+    else positions.set(key, pos);
+    fill(coin, "sell", amount);
+  } else {
+    return res.status(400).json({ ok: false, error: "side 錯誤" });
+  }
+
+  res.json({
+    ok: true,
+    price: coin.price,
+    cash: u.cash,
+    position: positions.get(`${u.username}:${coin.id}`) || null
+  });
+});
+
+app.get("/api/positions", requireAuth, (req, res) => {
+  const list = [];
+  for (const [key, p] of positions.entries()) {
+    if (!key.startsWith(req.session.username + ":")) continue;
+    const coinId = key.split(":")[1];
+    const c = coins.get(coinId);
+    if (!c) continue;
+    const value = p.qty * c.price;
+    const pnl = (c.price - p.avgPrice) * p.qty;
+    list.push({
+      coinId,
+      symbol: c.symbol,
+      qty: p.qty,
+      avgPrice: p.avgPrice,
+      value,
+      pnl,
+      price: c.price
+    });
+  }
+  const u = users.get(req.session.username);
+  res.json({ ok: true, cash: u.cash, positions: list });
+});
+
+app.use(express.static(__dirname));
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
-
 app.get(/^\/(?!api).*/, (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`RUGVERSE-V2 listening on ${PORT}`);
 });
