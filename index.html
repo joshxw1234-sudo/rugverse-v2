@@ -13,6 +13,7 @@
     --red:#ea3943;
     --text:#e8edf5;
     --muted:#8b95a7;
+    --yellow:#f5b700;
   }
   * { box-sizing:border-box; }
   body {
@@ -21,7 +22,7 @@
     color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;
   }
-  .app { max-width:720px; margin:0 auto; padding:12px; padding-bottom:80px; }
+  .app { max-width:720px; margin:0 auto; padding:12px; padding-bottom:90px; }
   .card {
     background:var(--card);
     border:1px solid var(--line);
@@ -53,7 +54,15 @@
     padding:10px;
     margin:6px 0;
   }
-  canvas { width:100%; height:280px; display:block; }
+  .chart-wrap {
+    position:relative;
+    width:100%;
+    height:260px;
+    overflow:hidden;
+    border-radius:12px;
+    background:#0f1319;
+  }
+  canvas { width:100%; height:100%; display:block; }
   .coin {
     display:flex;
     justify-content:space-between;
@@ -62,45 +71,64 @@
     border-bottom:1px solid var(--line);
   }
   .coin:last-child { border-bottom:0; }
-  .bottom-bar {
+  .tabbar {
     position:fixed;
     left:0;
     right:0;
     bottom:0;
+    height:62px;
+    background:rgba(13,16,22,.98);
+    border-top:1px solid var(--line);
+    display:flex;
+    z-index:30;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .tab {
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    color:#7c8798;
+    font-size:11px;
+  }
+  .tab-icon { font-size:20px; line-height:1; }
+  .tab.active { color:var(--green); }
+  .bottom-bar {
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:62px;
     background:rgba(11,13,16,.96);
     border-top:1px solid var(--line);
     padding:10px 12px;
-    display:flex;
+    display:none;
     gap:10px;
     align-items:center;
     justify-content:space-between;
-    z-index:20;
+    z-index:25;
   }
   .bottom-bar button { flex:1; }
-  .nav {
-    position:fixed;
-    bottom:64px;
-    left:0;
-    right:0;
-    display:flex;
-    background:var(--card);
-    border-top:1px solid var(--line);
-    z-index:20;
-  }
-  .nav div {
-    flex:1;
-    text-align:center;
-    padding:8px;
-    font-size:12px;
-    color:var(--muted);
-    cursor:pointer;
-  }
   .grid2 {
     display:grid;
     grid-template-columns:1fr 1fr;
     gap:10px;
   }
   .hidden { display:none !important; }
+  .phase-badge {
+    position:absolute;
+    right:8px;
+    top:8px;
+    font-size:12px;
+    font-weight:700;
+    padding:4px 10px;
+    border-radius:20px;
+    background:rgba(245,183,0,.12);
+    color:var(--yellow);
+  }
+  .phase-badge.pump { background:rgba(22,199,132,.12); color:var(--green); }
+  .phase-badge.dump { background:rgba(234,57,67,.12); color:var(--red); }
 </style>
 </head>
 <body>
@@ -114,6 +142,14 @@
     <div class="row between">
       <button class="buy" onclick="login()">登入</button>
       <button class="ghost" onclick="register()">註冊</button>
+    </div>
+  </div>
+
+  <div id="homePage" class="hidden">
+    <div class="card">
+      <h3>首頁</h3>
+      <div class="muted">熱門模擬幣</div>
+      <div id="homeCoins"></div>
     </div>
   </div>
 
@@ -136,19 +172,20 @@
       <input id="cSupply" type="number" placeholder="供應量" />
       <div class="row between">
         <button class="buy" onclick="createCoin()">建立</button>
-        <button class="ghost" onclick="showMarket()">取消</button>
+        <button class="ghost" onclick="switchTab('market')">取消</button>
       </div>
     </div>
   </div>
 
   <div id="detailPage" class="hidden">
-    <button class="ghost" onclick="showMarket()">返回市場</button>
-
+    <button class="ghost" onclick="switchTab('market')">返回市場</button>
     <div class="card">
       <h2 id="dName"></h2>
       <div class="muted" id="dSymbol"></div>
-      <canvas id="chart"></canvas>
-
+      <div class="chart-wrap">
+        <div id="phaseBadge" class="phase-badge">狂拉中</div>
+        <canvas id="chart"></canvas>
+      </div>
       <div class="grid2" style="margin-top:10px;">
         <div>
           <div class="muted">目前價格</div>
@@ -163,12 +200,11 @@
           <div id="dMarketCap"></div>
         </div>
         <div>
-          <div class="muted">24 小時成交量</div>
+          <div class="muted">24h 成交量</div>
           <div id="dVolume"></div>
         </div>
       </div>
     </div>
-
     <div class="card">
       <h3>即時成交</h3>
       <div id="tradeList"></div>
@@ -183,14 +219,23 @@
     </div>
   </div>
 
+  <div id="arcadePage" class="hidden">
+    <div class="card">
+      <h3>遊樂場</h3>
+      <div class="muted">老虎機、骰子、猜漲跌後面再接後端結算。</div>
+    </div>
+  </div>
+
+  <div id="morePage" class="hidden">
+    <div class="card">
+      <h3>更多</h3>
+      <div class="muted">排行、商店、成就、設定。</div>
+    </div>
+  </div>
+
 </div>
 
-<div class="nav">
-  <div onclick="showMarket()">市場</div>
-  <div onclick="showPortfolio()">資產</div>
-</div>
-
-<div class="bottom-bar" id="bottomBar" style="display:none">
+<div class="bottom-bar" id="bottomBar">
   <div>
     <div id="bottomPrice"></div>
     <div class="muted" id="bottomSymbol"></div>
@@ -199,10 +244,29 @@
   <button class="buy" onclick="trade('buy')">買入</button>
 </div>
 
+<nav class="tabbar">
+  <div class="tab" data-tab="home" onclick="switchTab('home')">
+    <div class="tab-icon">🏠</div><div>首頁</div>
+  </div>
+  <div class="tab active" data-tab="market" onclick="switchTab('market')">
+    <div class="tab-icon">📈</div><div>市場</div>
+  </div>
+  <div class="tab" data-tab="portfolio" onclick="switchTab('portfolio')">
+    <div class="tab-icon">💼</div><div>資產</div>
+  </div>
+  <div class="tab" data-tab="arcade" onclick="switchTab('arcade')">
+    <div class="tab-icon">🎰</div><div>遊樂場</div>
+  </div>
+  <div class="tab" data-tab="more" onclick="switchTab('more')">
+    <div class="tab-icon">☰</div><div>更多</div>
+  </div>
+</nav>
+
 <script>
   let currentCoin = null;
   let me = null;
   let chartTimer = null;
+  let lastKCount = 0;
 
   async function api(url, opts = {}) {
     const res = await fetch(url, {
@@ -232,7 +296,7 @@
     });
     if (!r.ok) return alert(r.error);
     me = r.user;
-    showMarket();
+    switchTab("market");
   }
 
   async function register() {
@@ -245,31 +309,40 @@
     });
     if (!r.ok) return alert(r.error);
     me = r.user;
-    showMarket();
+    switchTab("market");
   }
 
   function showPage(id) {
-    ["authPage","marketPage","createPage","detailPage","portfolioPage"]
+    ["authPage","homePage","marketPage","createPage","detailPage","portfolioPage","arcadePage","morePage"]
       .forEach(x => document.getElementById(x).classList.add("hidden"));
     document.getElementById(id).classList.remove("hidden");
   }
 
-  function showMarket() {
-    showPage("marketPage");
-    document.getElementById("bottomBar").style.display = "none";
+  function switchTab(tab) {
     clearInterval(chartTimer);
-    loadCoins();
+    document.getElementById("bottomBar").style.display = "none";
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    const el = document.querySelector(`.tab[data-tab="${tab}"]`);
+    if (el) el.classList.add("active");
+
+    if (tab === "home") {
+      showPage("homePage");
+      loadHome();
+    } else if (tab === "market") {
+      showPage("marketPage");
+      loadCoins();
+    } else if (tab === "portfolio") {
+      showPage("portfolioPage");
+      loadPortfolio();
+    } else if (tab === "arcade") {
+      showPage("arcadePage");
+    } else if (tab === "more") {
+      showPage("morePage");
+    }
   }
 
   function showCreate() {
     showPage("createPage");
-  }
-
-  function showPortfolio() {
-    showPage("portfolioPage");
-    document.getElementById("bottomBar").style.display = "none";
-    clearInterval(chartTimer);
-    loadPortfolio();
   }
 
   function phaseText(c) {
@@ -278,6 +351,12 @@
     if (c.phase === "dump") return "暴跌";
     if (c.phase === "sideways") return "橫盤";
     return "一般";
+  }
+
+  function phaseClass(c) {
+    if (c.phase === "pump") return "pump";
+    if (c.phase === "dump") return "dump";
+    return "";
   }
 
   async function loadCoins() {
@@ -298,11 +377,30 @@
     `).join("");
   }
 
+  async function loadHome() {
+    const r = await api("/api/coins");
+    if (!r.ok) return;
+
+    document.getElementById("homeCoins").innerHTML = r.coins.slice(0, 6).map(c => `
+      <div class="coin" onclick="openCoin('${c.id}')">
+        <div>
+          <b>${c.name}</b>
+          <div class="muted">${c.symbol}</div>
+        </div>
+        <div style="text-align:right">
+          <div>$${fmtPrice(c.price)}</div>
+          <div class="muted">${phaseText(c)}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
   async function openCoin(id) {
     const r = await api(`/api/coins/${id}`);
     if (!r.ok) return;
 
     currentCoin = r.coin;
+    lastKCount = 0;
     showPage("detailPage");
     document.getElementById("bottomBar").style.display = "flex";
 
@@ -314,8 +412,10 @@
     document.getElementById("dMarketCap").textContent = "$" + fmt(currentCoin.marketCap);
     document.getElementById("dVolume").textContent = "$" + fmt(currentCoin.volume24h);
     document.getElementById("dPhase").textContent = phaseText(currentCoin);
+    document.getElementById("phaseBadge").textContent = phaseText(currentCoin);
+    document.getElementById("phaseBadge").className = "phase-badge " + phaseClass(currentCoin);
 
-    drawChart(r.klines);
+    drawChart(r.klines, true);
     loadTrades(id);
 
     clearInterval(chartTimer);
@@ -329,8 +429,10 @@
       document.getElementById("dMarketCap").textContent = "$" + fmt(currentCoin.marketCap);
       document.getElementById("dVolume").textContent = "$" + fmt(currentCoin.volume24h);
       document.getElementById("dPhase").textContent = phaseText(currentCoin);
+      document.getElementById("phaseBadge").textContent = phaseText(currentCoin);
+      document.getElementById("phaseBadge").className = "phase-badge " + phaseClass(currentCoin);
 
-      drawChart(fresh.klines);
+      drawChart(fresh.klines, false);
       loadTrades(currentCoin.id);
     }, 3000);
   }
@@ -365,7 +467,7 @@
     });
 
     if (!r.ok) return alert(r.error);
-    showMarket();
+    switchTab("market");
   }
 
   async function trade(side) {
@@ -406,44 +508,80 @@
     `).join("");
   }
 
-  function drawChart(klines) {
+  function drawChart(klines, full) {
     const canvas = document.getElementById("chart");
     const ctx = canvas.getContext("2d");
     const rect = canvas.getBoundingClientRect();
 
-    canvas.width = rect.width * 2;
-    canvas.height = rect.height * 2;
+    if (canvas.width !== Math.floor(rect.width * 2)) {
+      canvas.width = Math.floor(rect.width * 2);
+      canvas.height = Math.floor(rect.height * 2);
+      full = true;
+    }
 
     const w = canvas.width;
     const h = canvas.height;
     const pad = 24;
 
-    ctx.clearRect(0, 0, w, h);
     if (!klines || !klines.length) return;
 
-    const prices = klines.flatMap(k => [k.high, k.low]);
+    if (full || lastKCount !== klines.length) {
+      ctx.clearRect(0, 0, w, h);
+
+      const prices = klines.flatMap(k => [k.high, k.low]);
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const range = maxP - minP || 1;
+
+      const count = klines.length;
+      const barW = (w - pad * 2) / count;
+      const gap = Math.max(2, barW * 0.2);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.045)";
+      ctx.lineWidth = 1;
+
+      for (let i = 0; i <= 4; i++) {
+        const y = pad + ((h - pad * 2) / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(w - pad, y);
+        ctx.stroke();
+      }
+
+      klines.forEach((k, i) => {
+        const x = pad + i * barW + gap / 2;
+        const bw = barW - gap;
+        const y = p => h - pad - ((p - minP) / range) * (h - pad * 2);
+
+        const up = k.close >= k.open;
+        ctx.fillStyle = up ? "#16c784" : "#ea3943";
+        ctx.fillRect(x, Math.min(y(k.open), y(k.close)), bw, Math.abs(y(k.close) - y(k.open)) || 1);
+        ctx.fillRect(x + bw / 2 - 1, y(k.high), 2, y(k.low) - y(k.high));
+      });
+
+      lastKCount = count;
+      return;
+    }
+
+    // 只重畫最後一根，避免卡
+    const k = klines[klines.length - 1];
+    const prices = klines.flatMap(x => [x.high, x.low]);
     const minP = Math.min(...prices);
     const maxP = Math.max(...prices);
     const range = maxP - minP || 1;
     const count = klines.length;
     const barW = (w - pad * 2) / count;
     const gap = Math.max(2, barW * 0.2);
+    const i = count - 1;
+    const x = pad + i * barW + gap / 2;
+    const bw = barW - gap;
+    const y = p => h - pad - ((p - minP) / range) * (h - pad * 2);
 
-    klines.forEach((k, i) => {
-      const x = pad + i * barW + gap / 2;
-      const bw = barW - gap;
-      const y = p => h - pad - ((p - minP) / range) * (h - pad * 2);
-
-      const openY = y(k.open);
-      const closeY = y(k.close);
-      const highY = y(k.high);
-      const lowY = y(k.low);
-      const up = k.close >= k.open;
-
-      ctx.fillStyle = up ? "#16c784" : "#ea3943";
-      ctx.fillRect(x, Math.min(openY, closeY), bw, Math.abs(closeY - openY) || 1);
-      ctx.fillRect(x + bw / 2 - 1, highY, 2, lowY - highY);
-    });
+    ctx.clearRect(x - 4, pad, bw + 8, h - pad * 2);
+    const up = k.close >= k.open;
+    ctx.fillStyle = up ? "#16c784" : "#ea3943";
+    ctx.fillRect(x, Math.min(y(k.open), y(k.close)), bw, Math.abs(y(k.close) - y(k.open)) || 1);
+    ctx.fillRect(x + bw / 2 - 1, y(k.high), 2, y(k.low) - y(k.high));
   }
 </script>
 </body>
