@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>九日 Rugverse V2</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0b0e14;
+    color: #e8edf5;
+    padding: 16px;
+  }
+  .top {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+  }
+  .card {
+    background: #141925;
+    border: 1px solid #232a3a;
+    border-radius: 14px;
+    padding: 16px;
+    margin: 12px auto;
+    max-width: 720px;
+  }
+  input, select {
+    width: 100%;
+    padding: 10px;
+    margin: 6px 0;
+    border-radius: 8px;
+    border: 1px solid #2a3346;
+    background: #0f1420;
+    color: #fff;
+  }
+  button {
+    padding: 10px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #2f7df6;
+    color: white;
+    font-weight: 700;
+    margin: 4px;
+    cursor: pointer;
+  }
+  button.secondary { background: #394150; }
+  button.danger { background: #d64545; }
+  button.good { background: #1f9d57; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: #9aa7bd; font-size: 13px; }
+  .coin, .pos {
+    border-bottom: 1px solid #232a3a;
+    padding: 10px 0;
+  }
+  .msg { margin-top: 8px; font-size: 14px; }
+  .long { color: #36d399; }
+  .short { color: #f87171; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="top">九日</div>
+
+<div id="loginCard" class="card">
+  <h3>登入 / 註冊</h3>
+  <input id="username" placeholder="帳號" autocomplete="username" />
+  <input id="password" type="password" placeholder="密碼" autocomplete="current-password" />
+  <div class="row">
+    <button onclick="login()">登入</button>
+    <button class="secondary" onclick="register()">註冊</button>
+  </div>
+  <div id="loginMsg" class="msg muted"></div>
+</div>
+
+<div id="appCard" class="card hidden">
+  <div class="row">
+    <div>
+      <strong id="meName"></strong>
+      <span id="meAdmin" class="muted"></span>
+    </div>
+    <div style="margin-left:auto">
+      餘額：<strong id="balance"></strong> USDT
+    </div>
+    <button class="secondary" onclick="logout()">登出</button>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>建立幣（管理員）</h3>
+    <div class="row">
+      <input id="cName" placeholder="幣名" style="max-width:160px" />
+      <input id="cSymbol" placeholder="代號" style="max-width:120px" />
+      <input id="cPrice" type="number" placeholder="初始價" style="max-width:140px" />
+      <button onclick="createCoin()">建立</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>市場</h3>
+    <button class="secondary" onclick="loadCoins()">重新整理</button>
+    <div id="coinList"></div>
+  </div>
+
+  <div class="card">
+    <h3>多空槓桿</h3>
+    <div class="row">
+      <input id="pCoin" placeholder="coin id" style="max-width:220px" />
+      <input id="pAmount" type="number" placeholder="數量" style="max-width:140px" />
+      <input id="pLev" type="number" placeholder="槓桿 1-100" value="10" style="max-width:140px" />
+      <select id="pSide" style="max-width:120px">
+        <option value="long">做多</option>
+        <option value="short">做空</option>
+      </select>
+      <button class="good" onclick="openPos()">開倉</button>
+    </div>
+    <button class="secondary" onclick="loadPositions()">載入倉位</button>
+    <div id="posList"></div>
+  </div>
+
+  <div class="card">
+    <h3>老虎機</h3>
+    <div class="row">
+      <input id="bet" type="number" value="100" style="max-width:160px" />
+      <button onclick="slot()">拉</button>
+    </div>
+    <div id="slotMsg" class="msg"></div>
+  </div>
+
+  <div id="appMsg" class="msg"></div>
+</div>
+
+<script>
+let me = null;
+
+async function api(path, body) {
+  const opt = {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  };
+  if (body) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  const data = await r.json();
+  return data;
+}
+
+function showMsg(id, text, ok) {
+  const el = document.getElementById(id);
+  el.textContent = text || "";
+  el.style.color = ok === false ? "#f87171" : "#36d399";
+}
+
+async function login() {
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
+  const d = await api("/api/login", { username, password });
+  if (!d.ok) return showMsg("loginMsg", d.error, false);
+  me = d.user;
+  enterApp();
+}
+
+async function register() {
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
+  const d = await api("/api/register", { username, password });
+  if (!d.ok) return showMsg("loginMsg", d.error, false);
+  me = d.user;
+  enterApp();
+}
+
+async function logout() {
+  await api("/api/logout", {});
+  me = null;
+  document.getElementById("appCard").classList.add("hidden");
+  document.getElementById("loginCard").classList.remove("hidden");
+}
+
+function enterApp() {
+  document.getElementById("loginCard").classList.add("hidden");
+  document.getElementById("appCard").classList.remove("hidden");
+  document.getElementById("meName").textContent = me.username;
+  document.getElementById("meAdmin").textContent = me.isAdmin ? "（管理員）" : "";
+  document.getElementById("balance").textContent = Number(me.balance).toLocaleString();
+  loadCoins();
+  loadPositions();
+}
+
+async function refreshMe() {
+  const d = await api("/api/me");
+  if (d.ok) {
+    me = d.user;
+    document.getElementById("balance").textContent = Number(me.balance).toLocaleString();
+  }
+}
+
+async function createCoin() {
+  const name = document.getElementById("cName").value;
+  const symbol = document.getElementById("cSymbol").value;
+  const price = Number(document.getElementById("cPrice").value);
+  const d = await api("/api/coin/create", { name, symbol, price });
+  showMsg("appMsg", d.ok ? "建立成功" : d.error, d.ok);
+  if (d.ok) loadCoins();
+}
+
+async function loadCoins() {
+  const d = await api("/api/coins");
+  if (!d.ok) return;
+  const box = document.getElementById("coinList");
+  box.innerHTML = "";
+  for (const c of d.coins) {
+    const div = document.createElement("div");
+    div.className = "coin";
+    div.innerHTML = `<strong>${c.symbol}</strong> ${c.name} — $${c.price}
+      <div class="muted">id: ${c.id}</div>`;
+    box.appendChild(div);
+  }
+}
+
+async function openPos() {
+  const coinId = document.getElementById("pCoin").value.trim();
+  const amount = Number(document.getElementById("pAmount").value);
+  const leverage = Number(document.getElementById("pLev").value);
+  const side = document.getElementById("pSide").value;
+  const d = await api("/api/leverage/open", { coinId, amount, leverage, side });
+  showMsg("appMsg", d.ok ? "開倉成功" : d.error, d.ok);
+  if (d.ok) {
+    await refreshMe();
+    loadPositions();
+  }
+}
+
+async function loadPositions() {
+  const d = await api("/api/positions");
+  if (!d.ok) return;
+  const box = document.getElementById("posList");
+  box.innerHTML = "";
+  for (const p of d.positions) {
+    const div = document.createElement("div");
+    div.className = "pos";
+    const cls = p.side === "long" ? "long" : "short";
+    div.innerHTML = `
+      <div class="${cls}">${p.side.toUpperCase()} ${p.amount} @ ${p.entryPrice}，${p.leverage}x</div>
+      <div class="muted">現價 ${p.currentPrice}｜PNL ${Number(p.pnl).toFixed(2)}｜權益 ${Number(p.equity).toFixed(2)}</div>
+      <button class="danger" onclick="closePos('${p.id}')">平倉</button>
+    `;
+    box.appendChild(div);
+  }
+}
+
+async function closePos(id) {
+  const d = await api("/api/leverage/close", { positionId: id });
+  showMsg("appMsg", d.ok
+    ? (d.liquidated ? "已爆倉" : `平倉，取回 ${d.returned}`)
+    : d.error, d.ok);
+  await refreshMe();
+  loadPositions();
+}
+
+async function slot() {
+  const bet = Number(document.getElementById("bet").value);
+  const d = await api("/api/slot", { bet });
+  if (!d.ok) {
+    document.getElementById("slotMsg").textContent = d.error;
+    return;
+  }
+  document.getElementById("slotMsg").textContent =
+    d.win ? `中！${d.multiplier} 倍，賠 ${d.payout}` : "沒中";
+  await refreshMe();
+}
+
+(async function init() {
+  const d = await api("/api/me");
+  if (d.ok) {
+    me = d.user;
+    enterApp();
+  }
+})();
+</script>
+
+</body>
+</html>
